@@ -1,9 +1,17 @@
 #!/usr/bin/env node
+import "dotenv/config"; // load .env before anything else
 
 import { Command } from "commander";
 import fs from "fs";
 import path from "path";
 import prettier from "prettier";
+import * as readline from "readline";
+import { getAdvisory, detectAvailableProvider } from "../llm";
+import { marked } from "marked";
+import TerminalRenderer from "marked-terminal";
+
+// Set up terminal markdown renderer (cast needed: marked-terminal types lag behind marked)
+marked.setOptions({ renderer: new TerminalRenderer() as any });
 
 import { parseCode } from "../parser";
 import { diffAst } from "../diff";
@@ -11,6 +19,20 @@ import { classifyChanges } from "../classifier";
 import { resolveConflicts } from "../resolver";
 import { applyAndGenerate } from "../generator";
 import { validateCode } from "../validator";
+
+// Helper: prompt user with a yes/no question
+function askYesNo(question: string): Promise<boolean> {
+  const rl = readline.createInterface({
+    input: process.stdin,
+    output: process.stdout,
+  });
+  return new Promise((resolve) => {
+    rl.question(question, (answer) => {
+      rl.close();
+      resolve(answer.trim().toLowerCase().startsWith("y"));
+    });
+  });
+}
 
 const program = new Command();
 
@@ -71,8 +93,52 @@ program
 
       if (resolution.resolutionType === "manual-required") {
         console.warn(
-          "⚠️ Manual conflict resolution required. Cannot auto-merge.",
+          "\n⚠️  Manual conflict resolution required. Cannot auto-merge safely.",
         );
+
+        // Detect which LLM is available before asking
+        const provider = await detectAvailableProvider();
+        const providerLabel =
+          provider === "gemini"
+            ? "Gemini (GEMINI_API_KEY detected)"
+            : provider === "groq"
+              ? "Groq (GROQ_API_KEY detected)"
+              : provider === "local"
+                ? "Local LLM (Ollama on localhost:11434)"
+                : null;
+
+        if (providerLabel) {
+          const wantsAdvice = await askYesNo(
+            `\n🤖 Would you like LLM advisory via ${providerLabel}? (y/n): `,
+          );
+
+          if (wantsAdvice) {
+            console.log("\n⏳ Asking LLM for conflict resolution advice...\n");
+            try {
+              const advisory = await getAdvisory(
+                baseCode,
+                branchACode,
+                branchBCode,
+                resolution.conflicts,
+              );
+              console.log(`\n${"─".repeat(60)}`);
+              console.log(
+                `🧠 LLM Advisory (${advisory.provider.toUpperCase()})`,
+              );
+              console.log("─".repeat(60));
+              const rendered = await marked(advisory.advice);
+              process.stdout.write(rendered);
+              console.log("─".repeat(60) + "\n");
+            } catch (llmErr: any) {
+              console.error("❌ LLM advisory failed:", llmErr.message);
+            }
+          }
+        } else {
+          console.log(
+            "\n💡 Tip: Set GEMINI_API_KEY, GROQ_API_KEY, or run Ollama locally to enable LLM advisory.",
+          );
+        }
+
         process.exit(1);
       }
 

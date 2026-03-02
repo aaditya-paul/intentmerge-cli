@@ -146,10 +146,87 @@ intentmerge resolve -b mock-base.tsx -a mock-a.tsx -c mock-b.tsx -o res.tsx
 This is a Minimum Viable Product demonstrating programmatic semantic intent.
 
 - **Array matching**: Complex structural additions/removals requiring parent context tracking (e.g., adding a JSX child in the middle of a list of children without a strict ID) currently fall back to index matching which can be noisy. This is flagged in logs.
+- **Comment nodes conflict**: Comments in source code are stored in the AST just like code. If both branches add different comments to the same node (e.g., `// Branch A: ...` and `// Branch B: ...`), IntentMerge will correctly flag these as conflicts — even if the underlying logic is different. This is by design: a comment describing a change is semantically part of that change.
 - **Cross-File Resolution**: IntentMerge currently analyzes isolated, single files. Cross-file refactor dependencies (e.g. changing an exported Type in `A.ts` and referencing it in `B.ts`) are left to standard integration checks.
 - **CSS**: Does not support CSS/SCSS module merging.
 
-## 🧠 Future Roadmap
+## 🤖 LLM Advisory Mode
 
-1. **AI Advisory Mode**: The ultimate integration of LLMs. If `resolutionType === 'manual-required'`, we can send the classified JSON diff (e.g. "Branch A did _this intent_, Branch B did _this intent_") to an LLM to generate an explanation and proposed patch file, vastly reducing cognitive load for manual fixes.
+When a merge is flagged as `manual-required`, IntentMerge automatically detects whether an LLM is available and offers to explain the conflicts and suggest how to resolve them.
+
+### How it works
+
+When you see `⚠️ Manual conflict resolution required`, the CLI will check for providers in order:
+
+| Priority | Provider      | Trigger                                      |
+| -------- | ------------- | -------------------------------------------- |
+| 1st      | **Gemini**    | `GEMINI_API_KEY` or `GOOGLE_API_KEY` env var |
+| 2nd      | **Groq**      | `GROQ_API_KEY` env var                       |
+| 3rd      | **Local LLM** | Ollama running on `localhost:11434`          |
+
+If a provider is found, you'll be prompted:
+
+```
+🤖 Would you like LLM advisory via Gemini (GEMINI_API_KEY detected)? (y/n):
+```
+
+If you answer `y`, the tool sends all three file versions + the classified conflict list to the LLM and prints structured advice:
+
+```
+────────────────────────────────────────────────────────────
+🧠 LLM Advisory (GEMINI)
+────────────────────────────────────────────────────────────
+[Explanation of each conflict and a proposed merge strategy]
+────────────────────────────────────────────────────────────
+```
+
+### Setup
+
+```bash
+# Use Gemini (recommended)
+export GEMINI_API_KEY=your_key_here
+
+# Or Groq (free tier available)
+export GROQ_API_KEY=your_key_here
+
+# Or run Ollama locally (no API key needed)
+ollama serve
+ollama pull llama3   # or any model
+# IntentMerge auto-detects Ollama on localhost:11434
+```
+
+> **Note**: LLM advisory is purely informational. It _never_ automatically applies any code changes — that would violate the no-hallucination guarantee. You always stay in control.
+
+---
+
+## 💡 Real-World Conflict Analysis
+
+### Example: `use-debounce` manual-required result
+
+This scenario (from `examples/hooks/use-debounce/`) demonstrates a case where both branches appear to make "light" changes — but IntentMerge correctly flags 4 conflicts:
+
+**Branch A** replaced the internal `timer` variable with a `useRef` (a more idiomatic React pattern for persisting values across renders without triggering re-renders).
+
+**Branch B** introduced a `safeDelay = Math.max(100, delay)` floor and used it in both the `setTimeout` call and the `useEffect` dependency array.
+
+Both changes modified `useEffect`'s body at the same array positions (`body[1]` and `body[2]`), making them structurally irreconcilable:
+
+|           | Branch A                                    | Branch B                                   |
+| --------- | ------------------------------------------- | ------------------------------------------ |
+| `body[1]` | `if (timeoutRef.current) clearTimeout(...)` | `const timer = setTimeout(..., safeDelay)` |
+| `body[2]` | `timeoutRef.current = setTimeout(...)`      | `return () => clearTimeout(timer)`         |
+| Deps      | `[value, delay]`                            | `[value, safeDelay]`                       |
+
+Additionally, both branches added different `// Branch X:` leading comments to the same AST node — and since comments live in the AST, they were flagged as comment-node conflicts too.
+
+**Confidence score: 20%** — correctly low because the majority of the function body was in unresolvable conflict.
+
+This is IntentMerge working as designed: it refuses to guess which developer's logic is "more correct."
+
+---
+
+## 🧠 Roadmap
+
+1. ✅ **LLM Advisory Mode**: Implemented — uses Gemini, Groq, or local Ollama when `manual-required`.
 2. **Abstract Object ID mapping**: Enhancing the Diff engine to recognize React `key` props and AST `id` declarations to completely ignore array index shifts during diffing.
+3. **Cross-file resolution**: Tracking type exports and usages across files.
