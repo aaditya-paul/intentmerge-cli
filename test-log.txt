@@ -1,0 +1,47 @@
+FAIL __tests__/resolver.test.ts
+  IntentMerge Conflict Resolution
+    × Safe: Rename vs logic change (14 ms)
+    × Safe: JSX Prop merge addition (2 ms)
+    √ Unsafe: hook dependency change conflict (3 ms)
+    √ Unsafe: Same function logic modified differently (1 ms)
+    √ Safe: Formatting vs Logic (1 ms)
+
+  ● IntentMerge Conflict Resolution › Safe: Rename vs logic change
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: "auto-safe"
+    Received: "manual-required"
+
+      28 |     // In our simplified MVP logic, rename + logic might not perfectly auto-patch AST out-of-the-box
+      29 |     // but the *resolution type* should be 'auto-safe' based on the conflict rules.
+    > 30 |     expect(resolution.resolutionType).toBe("auto-safe");
+         |                                       ^
+      31 |     expect(resolution.conflicts.length).toBe(0);
+      32 |   });
+      33 |
+
+      at Object.<anonymous> (__tests__/resolver.test.ts:30:39)
+
+  ● IntentMerge Conflict Resolution › Safe: JSX Prop merge addition
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: "auto-safe"
+    Received: "manual-required"
+
+      42 |
+      43 |     // Adding different props is auto-safe
+    > 44 |     expect(res.resolutionType).toBe("auto-safe");
+         |                                ^
+      45 |   });
+      46 |
+      47 |   it("Unsafe: hook dependency change conflict", () => {
+
+      at Object.<anonymous> (__tests__/resolver.test.ts:44:32)
+
+Test Suites: 1 failed, 1 total
+Tests:       2 failed, 3 passed, 5 total
+Snapshots:   0 total
+Time:        1.402 s, estimated 2 s
+Ran all test suites.
