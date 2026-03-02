@@ -4,8 +4,7 @@
   "description": "",
   "main": "dist/index.js",
   "bin": {
-    "intentmerge": "./dist/cli/index.js",
-    "semmerge": "./dist/cli/index.js"
+    "intentmerge": "./dist/cli/index.js"
   },
   "scripts": {
     "build": "tsc",

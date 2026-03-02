@@ -15,7 +15,7 @@ import { validateCode } from "../validator";
 const program = new Command();
 
 program
-  .name("semmerge")
+  .name("intentmerge")
   .description("Deterministic semantic merge resolution for TypeScript files")
   .version("1.0.0");
 
